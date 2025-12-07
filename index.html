@@ -1,0 +1,540 @@
+/*
+Frog Portal - Single-file React app (App.jsx)
+Drop this file into a Create React App / Vite React project (src/App.jsx),
+install react-router-dom and Tailwind, then build & deploy to GitHub Pages.
+
+This version:
+- Q&A shows one question at a time with Next/Prev and single-answer flow
+- Removed the old FrogTrivia component
+- Added a large library of playable mini-games (simple, self-contained, lightweight)
+- Kept Redeem, Shop, Admin, and persistence via localStorage
+
+Notes: many games are simple, browser-friendly implementations meant as a starting point.
+You can replace or expand any game component with richer logic or assets later.
+*/
+
+import React, { useEffect, useState, useRef } from "react";
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from "react-router-dom";
+
+const ADMIN_CODE = "frog"; // demo admin code; change for production
+
+function useLocalStorage(key, initial) {
+  const [state, setState] = useState(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : initial;
+    } catch (e) { return initial; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {}
+  }, [key, state]);
+  return [state, setState];
+}
+
+function Navbar({ points, isAdmin, onLogout }) {
+  return (
+    <nav className="bg-gradient-to-r from-green-500 to-emerald-600 p-4 text-white shadow-lg">
+      <div className="max-w-6xl mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link to="/" className="font-extrabold text-2xl flex items-center gap-2">
+            <span className="text-3xl">🐸</span>
+            <span>Frog Portal</span>
+          </Link>
+          <Link to="/qa" className="hover:underline">Q&A</Link>
+          <Link to="/games" className="hover:underline">Games</Link>
+          <Link to="/redeem" className="hover:underline">Redeem</Link>
+          <Link to="/shop" className="hover:underline">Shop</Link>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="bg-white/20 px-3 py-1 rounded">Frog Points: <strong>{points}</strong></div>
+          {isAdmin ? <Link to="/admin" className="bg-yellow-300 text-black px-3 py-1 rounded">Admin</Link> : null}
+          {isAdmin ? <button onClick={onLogout} className="px-3 py-1 bg-red-500 rounded">Logout</button> : null}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+function Home() {
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h1 className="text-4xl font-extrabold">Welcome to the Frog Portal 🐸</h1>
+      <p className="mt-4 text-lg">Collect Frog Points by answering questions, playing games, and redeeming special codes.</p>
+      <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card title="Q&A" to="/qa">Answer trivia to earn Frog Points.</Card>
+        <Card title="Games" to="/games">Play quick games (many mini-games included).</Card>
+        <Card title="Redeem" to="/redeem">Enter codes to get Frog Points.</Card>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children, to }) {
+  return (
+    <Link to={to} className="block p-4 bg-white/20 rounded shadow hover:shadow-lg transition">
+      <h3 className="font-bold text-xl">{title}</h3>
+      <p className="mt-2">{children}</p>
+    </Link>
+  );
+}
+
+// --- Q&A Page (one question at a time) ---
+const SAMPLE_QS = [
+  { id: 1, q: "What color are most frogs?", a: "green", points: 5 },
+  { id: 2, q: "Which amphibian has long sticky tongue to catch insects?", a: "frog", points: 7 },
+  { id: 3, q: "How many legs does a frog have?", a: "4", points: 4 },
+  { id: 4, q: "What do tadpoles eventually become?", a: "frogs", points: 6 },
+];
+
+function QA({ addPoints, isAdmin }) {
+  const [idx, setIdx] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [msg, setMsg] = useState("");
+
+  function submit() {
+    const q = SAMPLE_QS[idx];
+    if (!answer.trim()) { setMsg('Please type an answer'); return; }
+    if (answer.trim().toLowerCase() === String(q.a).toLowerCase()) {
+      addPoints(q.points);
+      setMsg(`Correct! +${q.points} Frog Points`);
+    } else {
+      setMsg('Not quite — try again!');
+    }
+  }
+
+  function next() { setIdx(i => (i + 1) % SAMPLE_QS.length); setAnswer(''); setMsg(''); }
+  function prev() { setIdx(i => (i - 1 + SAMPLE_QS.length) % SAMPLE_QS.length); setAnswer(''); setMsg(''); }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Frog Questions</h2>
+      <p className="mt-2">One question at a time. Answer to earn points.</p>
+      <div className="mt-6 p-6 bg-white/5 rounded">
+        <div className="font-semibold text-lg">{SAMPLE_QS[idx].q}</div>
+        <input value={answer} onChange={e => setAnswer(e.target.value)} placeholder="Type answer here" className="mt-3 p-2 w-full rounded bg-white/5" />
+        <div className="mt-3 flex gap-2">
+          <button onClick={submit} className="px-3 py-1 bg-green-500 rounded">Submit</button>
+          <button onClick={prev} className="px-3 py-1 bg-gray-300 rounded">Previous</button>
+          <button onClick={next} className="px-3 py-1 bg-gray-300 rounded">Next</button>
+          {isAdmin ? <div className="px-3 py-1 bg-yellow-200 text-black rounded">Answer: {SAMPLE_QS[idx].a}</div> : null}
+        </div>
+        {msg ? <div className="mt-3 p-2 bg-white/10 rounded">{msg}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+// --- Games: big library of lightweight playable mini-games ---
+function Games({ addPoints }) {
+  const games = [
+    'Clicker','Flappy','Memory','Reaction','Pong','Maze','Dodge','Jump','FlyCatcher','Tycoon','PongMini','AvoidSnakes','ShootingGallery','TappingFrenzy','SpeedTest','Platformer','Guessing','PuzzlePond','SlidePuzzle','MiniChess','RPS','NumberGame','FruitNinja','Stack','Tower','Bounce','Rhythm','Gacha','Fishing'
+  ];
+  return (
+    <div className="p-8 max-w-6xl mx-auto">
+      <h2 className="text-2xl font-bold">Games</h2>
+      <p className="mt-2">Play any game to earn Frog Points.</p>
+      <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+        {games.map(g => (
+          <Link key={g} to={`/games/${g.toLowerCase()}`} className="block p-4 bg-white/10 rounded hover:scale-105 transition">
+            <div className="text-xl font-semibold">{g}</div>
+            <div className="mt-2 text-sm">Play {g} — quick mini-game.</div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// --- Simple game implementations (lightweight) ---
+// Clicker already existed; keep a connected version
+function ClickerGame({ addPoints }) {
+  const [count, setCount] = useState(0);
+  useEffect(() => { if (count > 0 && count % 10 === 0) addPoints(2); }, [count]);
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Frog Clicker</h2>
+      <p className="mt-2">Click the frog to score. Every 10 clicks = +2 Frog Points.</p>
+      <div className="mt-6 flex items-center gap-6">
+        <button onClick={() => setCount(c => c+1)} className="text-6xl animate-bounce">🐸</button>
+        <div>Clicks: <strong>{count}</strong></div>
+      </div>
+    </div>
+  );
+}
+
+// Flappy-like simple jumper
+function Flappy({ addPoints }) {
+  const [y, setY] = useState(50);
+  const [vel, setVel] = useState(0);
+  const [running, setRunning] = useState(false);
+  const scoreRef = useRef(0);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      setVel(v => v + 1);
+      setY(y => Math.min(90, y + vel * 0.1));
+      scoreRef.current += 1;
+    }, 60);
+    return () => clearInterval(id);
+  }, [running, vel]);
+
+  function jump() { setVel(-8); setRunning(true); }
+  function end() { setRunning(false); const s = Math.floor(scoreRef.current/10); if (s>0) addPoints(s); scoreRef.current = 0; setY(50); setVel(0); }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Flappy Frog (simple)</h2>
+      <p className="mt-2">Press the button to jump. Score converts partially to Frog Points on end.</p>
+      <div className="mt-6 p-6 bg-white/5 rounded" style={{height:200}}>
+        <div style={{position:'relative', height:'100%'}}>
+          <div style={{position:'absolute', left:40, bottom:`${y}%`, fontSize:32}}>🐸</div>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button onClick={jump} className="px-3 py-1 bg-green-500 rounded">Jump</button>
+        <button onClick={end} className="px-3 py-1 bg-red-500 rounded">End</button>
+      </div>
+    </div>
+  );
+}
+
+// Memory: simple match pairs
+function Memory({ addPoints }) {
+  const base = ['🐸','🐟','🐝','🍀','🌸','🍎'];
+  const deckInit = [...base, ...base].sort(() => Math.random()-0.5);
+  const [deck, setDeck] = useState(deckInit.map((v, i) => ({id:i, v, show:false, matched:false})));
+  const [first, setFirst] = useState(null);
+
+  function flip(i) {
+    if (deck[i].show || deck[i].matched) return;
+    const copy = deck.slice(); copy[i].show = true; setDeck(copy);
+    if (first === null) { setFirst(i); return; }
+    if (copy[i].v === copy[first].v) {
+      copy[i].matched = copy[first].matched = true; setDeck(copy); setFirst(null); addPoints(5);
+    } else {
+      setTimeout(()=>{ copy[i].show=false; copy[first].show=false; setDeck(copy); setFirst(null); }, 700);
+    }
+  }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Memory Match</h2>
+      <p className="mt-2">Find matching frog pairs. Matches give Frog Points.</p>
+      <div className="mt-4 grid grid-cols-4 gap-3">
+        {deck.map((c, i) => (
+          <button key={c.id} onClick={() => flip(i)} className="p-6 bg-white/10 rounded text-2xl">{c.show||c.matched ? c.v : '❓'}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Reaction test
+function Reaction({ addPoints }) {
+  const [state, setState] = useState('idle'); // idle, waiting, go
+  const [msg, setMsg] = useState('Click to start');
+  const timer = useRef(null);
+  const start = useRef(0);
+
+  function startTest() {
+    setState('waiting'); setMsg('Wait for green...');
+    const delay = 1000 + Math.random()*2500;
+    timer.current = setTimeout(()=>{ setState('go'); start.current = Date.now(); setMsg('CLICK!'); }, delay);
+  }
+  function onClick() {
+    if (state === 'idle') startTest();
+    else if (state === 'waiting') { clearTimeout(timer.current); setState('idle'); setMsg('Too soon! Click to try again'); }
+    else if (state === 'go') { const rt = Date.now()-start.current; setState('idle'); setMsg(`Reaction: ${rt} ms`); const points = rt<250?5:rt<400?3:1; addPoints(points); }
+  }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Reaction Test</h2>
+      <p className="mt-2">Click as fast as you can when it turns green. Faster = more points.</p>
+      <div className={`mt-6 p-12 rounded text-center cursor-pointer ${state==='go'?'bg-green-400':'bg-gray-300'}`} onClick={onClick}>{msg}</div>
+    </div>
+  );
+}
+
+// Pong (very simple two-button pong)
+function Pong({ addPoints }) {
+  const [ball, setBall] = useState({x:50,y:50,vx:2,vy:2});
+  const [p1, setP1] = useState(50); const [p2, setP2] = useState(50);
+  useEffect(()=>{
+    const id = setInterval(()=>{
+      setBall(b=>{ let nx=b.x+b.vx; let ny=b.y+b.vy; let nvx=b.vx; let nvy=b.vy; if(ny<5||ny>95) nvy=-nvy; if(nx<5){ if(Math.abs(p1-ny)<=10){ nvx=-nvx; } else { nvx=0; nvy=0; } } if(nx>95){ if(Math.abs(p2-ny)<=10){ nvx=-nvx; } else { nvx=0; nvy=0; } } return {x:nx,y:ny,vx:nvx,vy:nvy}; });
+    },30); return ()=>clearInterval(id);
+  },[p1,p2]);
+
+  useEffect(()=>{ if(ball.vx===0 && ball.vy===0){ const s=10; addPoints(s); setTimeout(()=>{ setBall({x:50,y:50,vx:2,vy:2}); },800); } },[ball]);
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Pong (simple)</h2>
+      <p className="mt-2">Use the two buttons to move paddles. Winning a point gives Frog Points.</p>
+      <div className="mt-4 p-6 bg-white/5 rounded" style={{height:240}}>
+        <div style={{position:'relative', height:'100%'}}>
+          <div style={{position:'absolute', left:'2%', top:`${p1}%`, transform:'translateY(-50%)'}}>┃</div>
+          <div style={{position:'absolute', right:'2%', top:`${p2}%`, transform:'translateY(-50%)'}}>┃</div>
+          <div style={{position:'absolute', left:`${ball.x}%`, top:`${ball.y}%`}}>⚪</div>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <div>
+          <div className="text-sm">Left paddle</div>
+          <button onClick={()=>setP1(p=>Math.max(5,p-5))} className="px-3 py-1 bg-gray-300 rounded mr-1">Up</button>
+          <button onClick={()=>setP1(p=>Math.min(95,p+5))} className="px-3 py-1 bg-gray-300 rounded">Down</button>
+        </div>
+        <div>
+          <div className="text-sm">Right paddle</div>
+          <button onClick={()=>setP2(p=>Math.max(5,p-5))} className="px-3 py-1 bg-gray-300 rounded mr-1">Up</button>
+          <button onClick={()=>setP2(p=>Math.min(95,p+5))} className="px-3 py-1 bg-gray-300 rounded">Down</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Guessing game
+function Guessing({ addPoints }) {
+  const [target] = useState(() => Math.floor(Math.random()*100)+1);
+  const [guess, setGuess] = useState(''); const [msg, setMsg] = useState('');
+  function submit(){ const g=Number(guess); if(!g){ setMsg('Enter a number'); return; } if(g===target){ setMsg('Correct!'); addPoints(10); } else setMsg(g<target? 'Too low':'Too high'); }
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Guess the Number</h2>
+      <p className="mt-2">Guess a number between 1 and 100. Correct = points.</p>
+      <div className="mt-4 flex gap-2"><input className="p-2 rounded bg-white/5" value={guess} onChange={e=>setGuess(e.target.value)} /><button onClick={submit} className="px-3 py-1 bg-green-500 rounded">Guess</button></div>
+      {msg && <div className="mt-3">{msg}</div>}
+    </div>
+  );
+}
+
+// Tapping Frenzy (click as much in 5s)
+function TappingFrenzy({ addPoints }) {
+  const [count, setCount] = useState(0); const [running, setRunning] = useState(false);
+  function start(){ setCount(0); setRunning(true); setTimeout(()=>{ setRunning(false); const pts=Math.floor(count/5); if(pts>0) addPoints(pts); },5000); }
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Tapping Frenzy</h2>
+      <p className="mt-2">Tap as much as you can in 5 seconds.</p>
+      <div className="mt-4 flex items-center gap-4">
+        <button onClick={()=>{ if(running) setCount(c=>c+1); }} className="text-6xl">🐸</button>
+        <div>
+          <div>Count: <strong>{count}</strong></div>
+          <div className="mt-2">
+            <button onClick={start} className="px-3 py-1 bg-blue-500 rounded">Start 5s</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Simple Fishing (click to catch random fish)
+function Fishing({ addPoints }){
+  const [msg,setMsg]=useState('');
+  function cast(){ const r=Math.random(); if(r<0.5){ setMsg('Caught a small fish! +2 FP'); addPoints(2);} else if(r<0.85){ setMsg('Caught a big fish! +6 FP'); addPoints(6);} else{ setMsg('Caught a golden frog! +20 FP'); addPoints(20);} }
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Fishing</h2>
+      <p className="mt-2">Cast your line and see what you catch.</p>
+      <div className="mt-4">
+        <button onClick={cast} className="px-3 py-1 bg-green-500 rounded">Cast</button>
+        {msg && <div className="mt-3">{msg}</div>}
+      </div>
+    </div>
+  );
+}
+
+// Placeholder for many other small games to keep routes stable
+function Placeholder({ name, addPoints }){
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">{name}</h2>
+      <p className="mt-2">This is a lightweight starter for the {name} mini-game. Replace with richer logic later. Playing awards 5 Frog Points.</p>
+      <div className="mt-4"><button onClick={()=>addPoints(5)} className="px-3 py-1 bg-green-500 rounded">Play & Earn 5 FP</button></div>
+    </div>
+  );
+}
+
+// --- Redeem & Shop ---
+const CODES = { FROG50: 50, RIBBIT10: 10, HOP5: 5 };
+
+function Redeem({ addPoints }) {
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
+
+  function redeem() {
+    const k = (code || "").trim().toUpperCase();
+    if (!k) { setMsg("Enter a code"); return; }
+    if (CODES[k]) {
+      addPoints(CODES[k]);
+      setMsg(`Redeemed! +${CODES[k]} Frog Points`);
+    } else setMsg("Invalid code");
+    setCode("");
+  }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Redeem Codes</h2>
+      <p className="mt-2">Enter a code to receive Frog Points.</p>
+      <div className="mt-4 flex gap-2">
+        <input value={code} onChange={e => setCode(e.target.value)} className="p-2 rounded bg-white/5" placeholder="Enter code" />
+        <button onClick={redeem} className="px-3 py-1 bg-blue-500 rounded">Redeem</button>
+      </div>
+      {msg ? <div className="mt-4">{msg}</div> : null}
+    </div>
+  );
+}
+
+function Shop({ points, setPoints }) {
+  const items = [
+    { id: 1, name: "Frog Hat", cost: 20 },
+    { id: 2, name: "Golden Lily Pad", cost: 75 },
+    { id: 3, name: "Mega Frog Skin", cost: 150 },
+  ];
+
+  function buy(cost) {
+    if (points >= cost) setPoints(points - cost);
+    else alert("Not enough Frog Points!");
+  }
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto">
+      <h1 className="text-3xl font-bold mb-4">Frog Shop</h1>
+      <div className="grid grid-cols-1 gap-4">
+        {items.map((i) => (
+          <div key={i.id} className="bg-green-700 p-4 rounded-2xl shadow text-white">
+            <h2 className="text-xl font-bold">{i.name}</h2>
+            <p>Cost: {i.cost} FP</p>
+            <button
+              onClick={() => buy(i.cost)}
+              className="bg-green-400 mt-2 p-2 rounded-lg hover:scale-105 transition"
+            >
+              Buy
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// --- Admin Page ---
+function Admin({ isAdmin, setIsAdmin, addPoints, setMoney, money, revealAnswers }) {
+  const [tryCode, setTryCode] = useState("");
+  const [msg, setMsg] = useState("");
+  const navigate = useNavigate();
+
+  function submitCode() {
+    if (tryCode === ADMIN_CODE) {
+      setIsAdmin(true);
+      setMsg("Admin mode enabled");
+      setTryCode("");
+      navigate('/admin');
+    } else setMsg("Wrong code");
+  }
+
+  return (
+    <div className="p-8 max-w-4xl mx-auto">
+      <h2 className="text-2xl font-bold">Admin Panel</h2>
+      {!isAdmin ? (
+        <div className="mt-4 p-4 bg-white/5 rounded">
+          <p>Enter admin code to unlock admin features.</p>
+          <div className="mt-2 flex gap-2">
+            <input value={tryCode} onChange={e => setTryCode(e.target.value)} className="p-2 rounded bg-white/5" placeholder="Admin code" />
+            <button onClick={submitCode} className="px-3 py-1 bg-yellow-400 rounded">Unlock</button>
+          </div>
+          {msg ? <div className="mt-2">{msg}</div> : null}
+        </div>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <div className="p-4 bg-white/5 rounded">
+            <h3 className="font-semibold">Money Controls</h3>
+            <div className="mt-2">Balance: <strong>${money}</strong></div>
+            <div className="mt-2 flex gap-2">
+              <button onClick={() => setMoney(m => m + 10)} className="px-3 py-1 bg-green-500 rounded">Give $10</button>
+              <button onClick={() => setMoney(m => m + 100)} className="px-3 py-1 bg-green-600 rounded">Give $100</button>
+            </div>
+          </div>
+
+          <div className="p-4 bg-white/5 rounded">
+            <h3 className="font-semibold">Answers</h3>
+            <p>Reveal correct answers to the Q&A.</p>
+            <div className="mt-2">{revealAnswers ? <div>Answers are visible in Q&A</div> : <div>Answers hidden</div>}</div>
+          </div>
+
+          <div className="p-4 bg-white/5 rounded">
+            <h3 className="font-semibold">Secret Section</h3>
+            <p>This is a secret area for admins.</p>
+            <SecretArea />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SecretArea() {
+  return (
+    <div className="mt-2 p-3 bg-black/20 rounded">Welcome to the secret lily pad. 🪷</div>
+  );
+}
+
+// --- Router / App ---
+export default function App() {
+  const [points, setPoints] = useLocalStorage('frog_points', 0);
+  const [isAdmin, setIsAdmin] = useLocalStorage('frog_is_admin', false);
+  const [money, setMoney] = useLocalStorage('frog_money', 0);
+  const [revealAnswers, setRevealAnswers] = useLocalStorage('frog_reveal_answers', false);
+
+  function addPoints(n) { setPoints(p => p + n); }
+  function logoutAdmin() { setIsAdmin(false); setRevealAnswers(false); }
+
+  useEffect(() => { if (isAdmin) setRevealAnswers(true); }, [isAdmin]);
+
+  return (
+    <Router>
+      <div className="min-h-screen bg-gradient-to-b from-emerald-100 to-green-50 text-gray-900">
+        <Navbar points={points} isAdmin={isAdmin} onLogout={logoutAdmin} />
+        <main className="py-8">
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/qa" element={<QA addPoints={addPoints} isAdmin={isAdmin} />} />
+
+            <Route path="/games" element={<Games addPoints={addPoints} />} />
+
+            <Route path="/games/clicker" element={<ClickerGame addPoints={addPoints} />} />
+            <Route path="/games/flappy" element={<Flappy addPoints={addPoints} />} />
+            <Route path="/games/memory" element={<Memory addPoints={addPoints} />} />
+            <Route path="/games/reaction" element={<Reaction addPoints={addPoints} />} />
+            <Route path="/games/pong" element={<Pong addPoints={addPoints} />} />
+            <Route path="/games/guessing" element={<Guessing addPoints={addPoints} />} />
+            <Route path="/games/tappingfrenzy" element={<TappingFrenzy addPoints={addPoints} />} />
+            <Route path="/games/fishing" element={<Fishing addPoints={addPoints} />} />
+
+            {/* Many placeholders so every listed game has a route */}
+            <Route path="/games/:name" element={<GenericGameWrapper addPoints={addPoints} />} />
+
+            <Route path="/redeem" element={<Redeem addPoints={addPoints} />} />
+            <Route path="/shop" element={<Shop points={points} setPoints={setPoints} />} />
+            <Route path="/admin" element={<Admin isAdmin={isAdmin} setIsAdmin={setIsAdmin} addPoints={addPoints} setMoney={setMoney} money={money} revealAnswers={revealAnswers} />} />
+            <Route path="*" element={<div className="p-8">Page not found</div>} />
+          </Routes>
+        </main>
+        <footer className="py-6 text-center text-sm text-gray-700">Made with lily pads and 🐸 — Frog Portal</footer>
+      </div>
+    </Router>
+  );
+}
+
+// Generic wrapper uses :name param to render Placeholder games for anything not explicitly implemented
+function GenericGameWrapper({ addPoints }){
+  const params = new URLSearchParams(window.location.search);
+  const path = window.location.pathname;
+  const name = path.split('/').pop();
+  const pretty = name ? name.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : 'Game';
+  return <Placeholder name={pretty} addPoints={addPoints} />;
+}
