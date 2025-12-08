@@ -1,20 +1,21 @@
 /*
 Frog Portal - Single-file React app (App.jsx)
-Drop this file into a Create React App / Vite React project (src/App.jsx),
-install react-router-dom and Tailwind, then build & deploy to GitHub Pages.
+Drop this file into a Create React App or Vite React project (src/App.jsx),
+install react-router-dom and Tailwind (optional), then build & deploy.
 
-This version:
-- Q&A shows one question at a time with Next/Prev and single-answer flow
-- Removed the old FrogTrivia component
-- Added a large library of playable mini-games (simple, self-contained, lightweight)
-- Kept Redeem, Shop, Admin, and persistence via localStorage
+This final version:
+- Q&A shows one question at a time
+- Large games library with several implemented mini-games
+- All routes and components wired correctly for React Router v6
+- Frog Points persistent via localStorage
+- Redeem, Shop, Admin with demo admin code ("frog")
 
-Notes: many games are simple, browser-friendly implementations meant as a starting point.
-You can replace or expand any game component with richer logic or assets later.
+Notes: This is a single-file demo. For production, split into modules,
+secure admin flows, and move persistent state to a backend.
 */
 
 import React, { useEffect, useState, useRef } from "react";
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useParams } from "react-router-dom";
 
 const ADMIN_CODE = "frog"; // demo admin code; change for production
 
@@ -124,17 +125,18 @@ function QA({ addPoints, isAdmin }) {
   );
 }
 
-// --- Games: big library of lightweight playable mini-games ---
+// --- Games list & routing ---
+const GAMES_LIST = [
+  'Clicker','Flappy','Memory','Reaction','Pong','Maze','Dodge','Jump','FlyCatcher','Tycoon','PongMini','AvoidSnakes','ShootingGallery','TappingFrenzy','SpeedTest','Platformer','Guessing','PuzzlePond','SlidePuzzle','MiniChess','RPS','NumberGame','FruitNinja','Stack','Tower','Bounce','Rhythm','Gacha','Fishing'
+];
+
 function Games({ addPoints }) {
-  const games = [
-    'Clicker','Flappy','Memory','Reaction','Pong','Maze','Dodge','Jump','FlyCatcher','Tycoon','PongMini','AvoidSnakes','ShootingGallery','TappingFrenzy','SpeedTest','Platformer','Guessing','PuzzlePond','SlidePuzzle','MiniChess','RPS','NumberGame','FruitNinja','Stack','Tower','Bounce','Rhythm','Gacha','Fishing'
-  ];
   return (
     <div className="p-8 max-w-6xl mx-auto">
       <h2 className="text-2xl font-bold">Games</h2>
       <p className="mt-2">Play any game to earn Frog Points.</p>
       <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
-        {games.map(g => (
+        {GAMES_LIST.map(g => (
           <Link key={g} to={`/games/${g.toLowerCase()}`} className="block p-4 bg-white/10 rounded hover:scale-105 transition">
             <div className="text-xl font-semibold">{g}</div>
             <div className="mt-2 text-sm">Play {g} — quick mini-game.</div>
@@ -145,8 +147,7 @@ function Games({ addPoints }) {
   );
 }
 
-// --- Simple game implementations (lightweight) ---
-// Clicker already existed; keep a connected version
+// --- Mini-games (implemented) ---
 function ClickerGame({ addPoints }) {
   const [count, setCount] = useState(0);
   useEffect(() => { if (count > 0 && count % 10 === 0) addPoints(2); }, [count]);
@@ -162,7 +163,6 @@ function ClickerGame({ addPoints }) {
   );
 }
 
-// Flappy-like simple jumper
 function Flappy({ addPoints }) {
   const [y, setY] = useState(50);
   const [vel, setVel] = useState(0);
@@ -199,7 +199,6 @@ function Flappy({ addPoints }) {
   );
 }
 
-// Memory: simple match pairs
 function Memory({ addPoints }) {
   const base = ['🐸','🐟','🐝','🍀','🌸','🍎'];
   const deckInit = [...base, ...base].sort(() => Math.random()-0.5);
@@ -230,9 +229,8 @@ function Memory({ addPoints }) {
   );
 }
 
-// Reaction test
 function Reaction({ addPoints }) {
-  const [state, setState] = useState('idle'); // idle, waiting, go
+  const [state, setState] = useState('idle');
   const [msg, setMsg] = useState('Click to start');
   const timer = useRef(null);
   const start = useRef(0);
@@ -257,10 +255,10 @@ function Reaction({ addPoints }) {
   );
 }
 
-// Pong (very simple two-button pong)
 function Pong({ addPoints }) {
   const [ball, setBall] = useState({x:50,y:50,vx:2,vy:2});
-  const [p1, setP1] = useState(50); const [p2, setP2] = useState(50);
+  const [p1, setP1] = useState(50);
+  const [p2, setP2] = useState(50);
   useEffect(()=>{
     const id = setInterval(()=>{
       setBall(b=>{ let nx=b.x+b.vx; let ny=b.y+b.vy; let nvx=b.vx; let nvy=b.vy; if(ny<5||ny>95) nvy=-nvy; if(nx<5){ if(Math.abs(p1-ny)<=10){ nvx=-nvx; } else { nvx=0; nvy=0; } } if(nx>95){ if(Math.abs(p2-ny)<=10){ nvx=-nvx; } else { nvx=0; nvy=0; } } return {x:nx,y:ny,vx:nvx,vy:nvy}; });
@@ -296,10 +294,10 @@ function Pong({ addPoints }) {
   );
 }
 
-// Guessing game
 function Guessing({ addPoints }) {
   const [target] = useState(() => Math.floor(Math.random()*100)+1);
-  const [guess, setGuess] = useState(''); const [msg, setMsg] = useState('');
+  const [guess, setGuess] = useState('');
+  const [msg, setMsg] = useState('');
   function submit(){ const g=Number(guess); if(!g){ setMsg('Enter a number'); return; } if(g===target){ setMsg('Correct!'); addPoints(10); } else setMsg(g<target? 'Too low':'Too high'); }
   return (
     <div className="p-8 max-w-4xl mx-auto">
@@ -311,10 +309,12 @@ function Guessing({ addPoints }) {
   );
 }
 
-// Tapping Frenzy (click as much in 5s)
 function TappingFrenzy({ addPoints }) {
-  const [count, setCount] = useState(0); const [running, setRunning] = useState(false);
-  function start(){ setCount(0); setRunning(true); setTimeout(()=>{ setRunning(false); const pts=Math.floor(count/5); if(pts>0) addPoints(pts); },5000); }
+  const [count, setCount] = useState(0);
+  const [running, setRunning] = useState(false);
+  const clickRef = useRef(count);
+  useEffect(()=>{ clickRef.current = count; },[count]);
+  function start(){ setCount(0); setRunning(true); setTimeout(()=>{ setRunning(false); const pts=Math.floor(clickRef.current/5); if(pts>0) addPoints(pts); },5000); }
   return (
     <div className="p-8 max-w-4xl mx-auto">
       <h2 className="text-2xl font-bold">Tapping Frenzy</h2>
@@ -332,7 +332,6 @@ function TappingFrenzy({ addPoints }) {
   );
 }
 
-// Simple Fishing (click to catch random fish)
 function Fishing({ addPoints }){
   const [msg,setMsg]=useState('');
   function cast(){ const r=Math.random(); if(r<0.5){ setMsg('Caught a small fish! +2 FP'); addPoints(2);} else if(r<0.85){ setMsg('Caught a big fish! +6 FP'); addPoints(6);} else{ setMsg('Caught a golden frog! +20 FP'); addPoints(20);} }
@@ -348,7 +347,6 @@ function Fishing({ addPoints }){
   );
 }
 
-// Placeholder for many other small games to keep routes stable
 function Placeholder({ name, addPoints }){
   return (
     <div className="p-8 max-w-4xl mx-auto">
@@ -530,11 +528,22 @@ export default function App() {
   );
 }
 
-// Generic wrapper uses :name param to render Placeholder games for anything not explicitly implemented
 function GenericGameWrapper({ addPoints }){
-  const params = new URLSearchParams(window.location.search);
-  const path = window.location.pathname;
-  const name = path.split('/').pop();
+  const { name } = useParams();
   const pretty = name ? name.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()) : 'Game';
-  return <Placeholder name={pretty} addPoints={addPoints} />;
+
+  // map a few names to implemented components
+  const map = {
+    clicker: ClickerGame,
+    flappy: Flappy,
+    memory: Memory,
+    reaction: Reaction,
+    pong: Pong,
+    guessing: Guessing,
+    tappingfrenzy: TappingFrenzy,
+    fishing: Fishing,
+  };
+
+  const Comp = map[name?.toLowerCase()] || Placeholder;
+  return <Comp name={pretty} addPoints={addPoints} />;
 }
